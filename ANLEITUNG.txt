@@ -1,12 +1,16 @@
-Item Size (Fabric, Minecraft 1.21.11)
+x16 Essentials (Fabric, Minecraft 1.21.11)
 
 Bauen (Java 21 nötig), im Projektordner:
   Windows:   gradlew.bat build
   Mac/Linux: ./gradlew build
-Ergebnis: build/libs/itemsize-1.4.0.jar (nicht die -sources.jar)
+Ergebnis: build/libs/x16-essentials-1.5.0.jar (nicht die -sources.jar)
 
 Installieren: Fabric Loader für 1.21.11 installieren, dann die Jar und die
 Fabric API in den mods-Ordner legen. Im Spiel Taste O drücken.
+Eine alte itemsize-Jar vorher aus dem mods-Ordner löschen.
+
+Presets: rechts oben auf "Presets". Anklicken wählt aus, unten den Namen
+ändern. Größen, Hitboxen und Farben gelten immer für das gewählte Preset.
 
 Alternative ohne Java: Ordnerinhalt (inkl. .github) in ein GitHub-Repo laden;
 unter "Actions" kann die fertige Jar heruntergeladen werden.

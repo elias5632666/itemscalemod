@@ -9,4 +9,4 @@ pluginManagement {
 }
 
 // Should match your modid
-rootProject.name = 'itemsize'
+rootProject.name = 'x16-essentials'
