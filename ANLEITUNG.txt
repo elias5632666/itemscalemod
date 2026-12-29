@@ -1,0 +1,12 @@
+Item Size (Fabric, Minecraft 1.21.11)
+
+Bauen (Java 21 nötig), im Projektordner:
+  Windows:   gradlew.bat build
+  Mac/Linux: ./gradlew build
+Ergebnis: build/libs/itemsize-1.0.0.jar (nicht die -sources.jar)
+
+Installieren: Fabric Loader für 1.21.11 installieren, dann die Jar und die
+Fabric API in den mods-Ordner legen. Im Spiel Taste O drücken.
+
+Alternative ohne Java: Ordnerinhalt (inkl. .github) in ein GitHub-Repo laden;
+unter "Actions" kann die fertige Jar heruntergeladen werden.
