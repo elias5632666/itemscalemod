@@ -10,6 +10,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.registry.Registries;
 import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -43,21 +44,24 @@ public class ItemSizeScreen extends Screen {
     private int panel = ITEM;
     private boolean confirmReset, confirmDelete;
     private TextFieldWidget search, nameField;
+    private String heading = "x16 Essentials";
+    private int titleWidth;
 
     private static final int[][] THEMES = {
             {0xFF43E6B0, 0xFF2F8CFF}, {0xFF4DD0FF, 0xFF5B5BF0}, {0xFFB36BFF, 0xFF5E5CFF}, {0xFFFF6FB5, 0xFF9B5CFF},
             {0xFFFF5F6D, 0xFFB0246E}, {0xFFFFB347, 0xFFFF4F7B}, {0xFFFFE066, 0xFFFF9233}, {0xFFD5DBE5, 0xFF6C768A},
             {0xFFA8FF60, 0xFF12B886}, {0xFF00F5D4, 0xFF9B5DE5}, {0xFF00C6FF, 0xFF0052D4}, {0xFFFF9A9E, 0xFFFF6FD8},
-            {0xFFFF4B2B, 0xFF8E0E00}, {0xFFF7971E, 0xFF7B2FF7}, {0xFF30E8BF, 0xFFFF8235}, {0xFFFC466B, 0xFF3F5EFB}};
+            {0xFFFF4B2B, 0xFF8E0E00}, {0xFFF7971E, 0xFF7B2FF7}, {0xFF30E8BF, 0xFFFF8235}, {0xFFFC466B, 0xFF3F5EFB},
+            // ab hier neu in 1.7 (hinten angehängt, damit die gespeicherte Auswahl gleich bleibt)
+            {0xFFFF0080, 0xFF7928CA}, {0xFF00DBDE, 0xFFFC00FF}, {0xFFF9D423, 0xFFFF4E50}, {0xFF56CCF2, 0xFF2F80ED},
+            {0xFFB4EC51, 0xFF429321}, {0xFFFDBB2D, 0xFF22C1C3}, {0xFFEE9CA7, 0xFF8E54E9}, {0xFF12C2E9, 0xFFF64F59},
+            {0xFFFFD700, 0xFFB8860B}, {0xFFE0FFFF, 0xFF4FACFE}, {0xFF7F00FF, 0xFFE100FF}, {0xFF00FF87, 0xFF60EFFF},
+            {0xFFFF512F, 0xFFDD2476}, {0xFFFFAFBD, 0xFFFFC3A0}, {0xFF39FF14, 0xFF00B3FF}, {0xFFFF3CAC, 0xFF2BD2FF}};
     private static final String[] SLOTS = {"Design", "Bunt", "Dunkel"};
     private final Map<String, Float> glow = new HashMap<>();
 
     private static int[] theme() {
         return THEMES[Math.floorMod(Config.data.theme, THEMES.length)];
-    }
-
-    private static int accent() {
-        return theme()[0];
     }
 
     private static int mix(int a, int b, float t) {
@@ -71,6 +75,24 @@ public class ItemSizeScreen extends Screen {
 
     private void round(DrawContext ctx, int x, int y, int bw, int bh, int r, int from, int to, boolean sideways) {
         shapes.draw(ctx, x, y, bw, bh, r, from, to, sideways, false, 1f);
+    }
+
+    private int boldWidth(String text) {
+        return textRenderer.getWidth(Text.literal(text).formatted(Formatting.BOLD));
+    }
+
+    /** Text mit wanderndem Farbverlauf; white hellt die Farben für die Lesbarkeit auf. */
+    private void gradientText(DrawContext ctx, String text, int x, int y, float white, boolean bold) {
+        double time = System.currentTimeMillis() / 600.0;
+        for (int i = 0; i < text.length(); ) {
+            int length = Character.charCount(text.codePointAt(i));
+            Text letter = bold ? Text.literal(text.substring(i, i + length)).formatted(Formatting.BOLD)
+                    : Text.literal(text.substring(i, i + length));
+            float t = 0.5f + 0.5f * (float) Math.sin(time - i * 0.45);
+            ctx.drawText(textRenderer, letter, x, y, mix(mix(theme()[0], theme()[1], t), 0xFFFFFFFF, white), true);
+            x += textRenderer.getWidth(letter);
+            i += length;
+        }
     }
 
     public ItemSizeScreen() {
@@ -89,7 +111,11 @@ public class ItemSizeScreen extends Screen {
             ItemStack held = client.player.getMainHandStack();
             selected = held.isEmpty() ? all.get(0) : held.getItem();
         }
-        search = new TextFieldWidget(textRenderer, left + 16, top + 13, cols * CELL - 12, 12, Text.literal("Suche"));
+        // Auf sehr schmalen Fenstern nur die Kurzform, damit die Suche Platz behält
+        heading = "x16 Essentials";
+        if (boldWidth(heading) + 16 > cols * CELL - 80) heading = "x16";
+        titleWidth = boldWidth(heading) + 16;
+        search = new TextFieldWidget(textRenderer, left + 20 + titleWidth, top + 13, cols * CELL - 16 - titleWidth, 12, Text.literal("Suche"));
         search.setDrawsBackground(false);
         search.setPlaceholder(Text.literal("Item suchen..."));
         search.setText(query);
@@ -181,8 +207,8 @@ public class ItemSizeScreen extends Screen {
         hover += ((over ? 1f : 0f) - hover) * Math.min(1f, frameSeconds * 14f);
         glow.put(key, hover);
         shapes.draw(ctx, x - 1, y - 1, bw + 2, 19, 10, theme()[0], theme()[1], true, false, 0.25f + 0.75f * hover);
-        int from = active ? theme()[0] : mix(0xFF1B1D27, theme()[0], 0.28f);
-        int to = active ? theme()[1] : mix(0xFF1B1D27, theme()[1], 0.28f);
+        int from = active ? theme()[0] : mix(0xFF1B1D27, theme()[0], 0.36f);
+        int to = active ? theme()[1] : mix(0xFF1B1D27, theme()[1], 0.42f);
         shapes.draw(ctx, x, y, bw, 17, 9, from, to, true, true, 1f);
         shapes.draw(ctx, x, y, bw, 17, 9, 0xFFFFFFFF, 0xFFFFFFFF, true, false, 0.14f * hover);
     }
@@ -205,7 +231,7 @@ public class ItemSizeScreen extends Screen {
 
     private void slider(DrawContext ctx, int x, int y, int bw, String label, float value, Consumer<Float> set) {
         String number = String.format(Locale.GERMANY, "%.2fx", value);
-        ctx.drawText(textRenderer, label, x, y, MUTED, false);
+        gradientText(ctx, label, x, y, 0.45f, false);
         ctx.drawText(textRenderer, number, x + bw - textRenderer.getWidth(number), y, TEXT, false);
         int knob = x + Math.round((value - Config.MIN) / (Config.MAX - Config.MIN) * (bw - 10));
         round(ctx, x, y + 13, bw, 5, 3, 0x60000000, 0x60000000, false);
@@ -221,18 +247,18 @@ public class ItemSizeScreen extends Screen {
     }
 
     private void themes(DrawContext ctx, int x, int y, int bw) {
-        ctx.drawText(textRenderer, "GUI-Design", x, y, MUTED, false);
-        int step = bw / 8;
+        gradientText(ctx, "GUI-Design", x, y, 0.45f, false);
+        int perRow = 11, step = bw / perRow;
         for (int i = 0; i < THEMES.length; i++) {
-            int index = i, sx = x + i % 8 * step, sy = y + 10 + i / 8 * 14;
-            if (THEMES[i] == theme()) round(ctx, sx, sy, 14, 14, 7, TEXT, TEXT, false);
-            round(ctx, sx + 2, sy + 2, 10, 10, 5, THEMES[i][0], THEMES[i][1], false);
-            areas.add(new Area(sx, sy, step, 14, m -> Config.data.theme = index, false));
+            int index = i, sx = x + i % perRow * step, sy = y + 10 + i / perRow * 11;
+            if (THEMES[i] == theme()) round(ctx, sx, sy, 12, 12, 6, TEXT, TEXT, false);
+            round(ctx, sx + 1, sy + 1, 10, 10, 5, THEMES[i][0], THEMES[i][1], false);
+            areas.add(new Area(sx, sy, step, 11, m -> Config.data.theme = index, false));
         }
     }
 
     private void swatches(DrawContext ctx, int x, int y, int bw, String label, int current, Consumer<Integer> set) {
-        ctx.drawText(textRenderer, label, x, y, MUTED, false);
+        gradientText(ctx, label, x, y, 0.45f, false);
         int step = bw / Config.COLORS.length;
         for (int i = 0; i < Config.COLORS.length; i++) {
             int index = i, sx = x + i * step;
@@ -255,9 +281,17 @@ public class ItemSizeScreen extends Screen {
         float wave = 0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 900.0);
         shapes.draw(ctx, left - 2, top - 2, w + 4, h + 4, 16, b, a, true, false, wave);
         round(ctx, left, top, w, h, 14, mix(0xFF14151F, a, 0.30f), mix(0xFF0E0F17, b, 0.34f), false);
+        round(ctx, left + 1, top + 1, w - 2, 100, 13, a & 0xFFFFFF | 0x48000000, a & 0xFFFFFF, false);
+        round(ctx, left + 1, top + h - 101, w - 2, 100, 13, b & 0xFFFFFF, b & 0xFFFFFF | 0x58000000, false);
+        round(ctx, left + w - SIDE - 5, top + 3, SIDE + 2, h - 6, 12, a & 0xFFFFFF | 0x90000000, b & 0xFFFFFF | 0x90000000, false);
         round(ctx, left + w - SIDE - 4, top + 4, SIDE, h - 8, 11, mix(0xD0171924, a, 0.16f), mix(0xD012141D, b, 0.22f), false);
-        round(ctx, left + 7, top + 7, cols * CELL + 2, 20, 10, a, b, true);
-        round(ctx, left + 8, top + 8, cols * CELL, 18, 9, mix(0xFF14151F, a, 0.12f), mix(0xFF14151F, b, 0.12f), true);
+        int searchX = left + 12 + titleWidth, searchW = cols * CELL - 4 - titleWidth;
+        round(ctx, left + 7, top + 7, titleWidth + 2, 20, 10, b, a, true);
+        round(ctx, left + 8, top + 8, titleWidth, 18, 9, mix(0xFF14151F, b, 0.30f), mix(0xFF14151F, a, 0.30f), true);
+        round(ctx, searchX - 1, top + 7, searchW + 2, 20, 10, a, b, true);
+        round(ctx, searchX, top + 8, searchW, 18, 9, mix(0xFF14151F, a, 0.12f), mix(0xFF14151F, b, 0.12f), true);
+        round(ctx, left + 12, top + 49, cols * CELL - 8, 1, 0, a, b, true);
+        round(ctx, left + w - SIDE + 8, top + 27, SIDE - 24, 1, 0, b, a, true);
         if (panel == PRESETS) {
             round(ctx, left + w - SIDE + 3, top + 139, SIDE - 14, 18, 9, a, b, true);
             round(ctx, left + w - SIDE + 4, top + 140, SIDE - 16, 16, 8, mix(0xFF14151F, a, 0.12f), mix(0xFF14151F, b, 0.12f), true);
@@ -271,6 +305,7 @@ public class ItemSizeScreen extends Screen {
         if (dragging != null) dragging.action().accept(mx);
         areas.clear();
         super.render(ctx, mx, my, delta);
+        gradientText(ctx, heading, left + 16, top + 13, 0.15f, true);
 
         int tabWidth = cols * CELL / TABS.length;
         for (int i = 0; i < TABS.length; i++) {
@@ -294,12 +329,12 @@ public class ItemSizeScreen extends Screen {
                     mix(0xFF14151D, pair[1], strength), false, true, 1f);
             if (area.has(mx, my)) shapes.draw(ctx, x, y, CELL - 2, CELL - 2, 10, 0xFFFFFFFF, 0xFFFFFFFF, false, false, 0.2f);
             ctx.drawItem(stacks.computeIfAbsent(item, ItemStack::new), x + 2, y + 2);
-            if (Config.isCustom(item)) box(ctx, x + CELL - 7, y + 1, 4, 4, accent());
+            if (Config.isCustom(item)) round(ctx, x + CELL - 7, y + 1, 4, 4, 2, theme()[0], theme()[1], true);
         }
         if (shown.isEmpty()) ctx.drawText(textRenderer, "Nichts gefunden", left + 10, top + 58, MUTED, false);
         if (maxScroll() > 0) {
             int track = rows * CELL - 2, thumb = Math.max(10, track * rows / (rows + maxScroll()));
-            box(ctx, left + 10 + cols * CELL, top + 52 + (track - thumb) * scroll / maxScroll(), 3, thumb, MUTED);
+            round(ctx, left + 10 + cols * CELL, top + 52 + (track - thumb) * scroll / maxScroll(), 3, thumb, 2, theme()[0], theme()[1], false);
         }
 
         int x = left + w - SIDE + 4, bw = SIDE - 16, half = (bw - 3) / 2, bottom = top + h - 8;
@@ -309,13 +344,13 @@ public class ItemSizeScreen extends Screen {
         if (panel == PRESETS) {
             presets(ctx, x, bw, bottom);
         } else if (panel == GENERAL) {
-            toggle(ctx, x, top + 30, bw, "Mod aktiv", Config.data.enabled,
+            toggle(ctx, x, top + 29, bw, "Mod aktiv", Config.data.enabled,
                     () -> Config.data.enabled = !Config.data.enabled);
-            slider(ctx, x, top + 52, bw, "Standardgröße", Config.preset().global, v -> Config.preset().global = v);
-            button(ctx, x, top + 74, bw, "Hitbox: " + MARKER[Math.floorMod(Config.preset().marker, 3)], false,
+            slider(ctx, x, top + 49, bw, "Standardgröße", Config.preset().global, v -> Config.preset().global = v);
+            button(ctx, x, top + 69, bw, "Hitbox: " + MARKER[Math.floorMod(Config.preset().marker, 3)], false,
                     () -> Config.preset().marker = (Config.preset().marker + 1) % 3);
-            swatches(ctx, x, top + 94, bw, "Hitbox-Farbe", Config.preset().hitColor, i -> Config.preset().hitColor = i);
-            themes(ctx, x, top + 118, bw);
+            swatches(ctx, x, top + 89, bw, "Hitbox-Farbe", Config.preset().hitColor, i -> Config.preset().hitColor = i);
+            themes(ctx, x, top + 113, bw);
             button(ctx, x, top + 157, bw, "Slots: " + SLOTS[Math.floorMod(Config.data.slots, 3)], false,
                     () -> Config.data.slots = (Config.data.slots + 1) % 3);
             button(ctx, x, bottom - 39, bw, confirmReset ? "Sicher? Nochmal!" : "Preset zurücksetzen", false, () -> {
@@ -335,7 +370,7 @@ public class ItemSizeScreen extends Screen {
             ctx.drawItem(stack, 0, 0);
             ctx.getMatrices().popMatrix();
             String name = textRenderer.trimToWidth(stack.getName().getString(), bw);
-            ctx.drawCenteredTextWithShadow(textRenderer, name, x + bw / 2, top + 57, TEXT);
+            gradientText(ctx, name, x + (bw - textRenderer.getWidth(name)) / 2, top + 57, 0.4f, false);
             slider(ctx, x, top + 71, bw, "Größe", Config.scale(current), v -> Config.preset().items.put(id, v));
             float[] presets = {0.5f, 1f, 2f, 3f};
             String[] labels = {"0,5x", "1x", "2x", "3x"};
