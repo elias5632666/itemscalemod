@@ -12,7 +12,9 @@ import net.minecraft.registry.Registries;
 import net.minecraft.text.Text;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.function.Consumer;
 
@@ -36,8 +38,42 @@ public class ItemSizeScreen extends Screen {
     private int tab, scroll, left, top, w, h, cols, rows, mouseX, mouseY;
     private boolean confirmReset, general;
 
+    private static final int[][] THEMES = {
+            {0xFF43E6B0, 0xFF2F8CFF}, {0xFF4DD0FF, 0xFF5B5BF0}, {0xFFB36BFF, 0xFF5E5CFF}, {0xFFFF6FB5, 0xFF9B5CFF},
+            {0xFFFF5F6D, 0xFFB0246E}, {0xFFFFB347, 0xFFFF4F7B}, {0xFFFFE066, 0xFFFF9233}, {0xFFD5DBE5, 0xFF6C768A}};
+    private final Map<String, Float> glow = new HashMap<>();
+
+    private static int[] theme() {
+        return THEMES[Math.floorMod(Config.data.theme, THEMES.length)];
+    }
+
     private static int accent() {
-        return Config.COLORS[Math.floorMod(Config.data.theme, Config.COLORS.length)];
+        return theme()[0];
+    }
+
+    private static int mix(int a, int b, float t) {
+        int result = 0;
+        for (int shift = 0; shift < 32; shift += 8) {
+            int ca = a >>> shift & 255, cb = b >>> shift & 255;
+            result |= Math.round(ca + (cb - ca) * t) << shift;
+        }
+        return result;
+    }
+
+    /** Abgerundetes Rechteck mit Farbverlauf von links nach rechts oder von oben nach unten. */
+    private void round(DrawContext ctx, int x, int y, int bw, int bh, int r, int from, int to, boolean sideways) {
+        r = Math.min(r, Math.min(bw, bh) / 2);
+        int length = sideways ? bw : bh;
+        for (int i = 0; i < length; i++) {
+            int edge = Math.min(i, length - 1 - i), inset = 0;
+            if (edge < r) {
+                double d = r - edge - 0.5;
+                inset = (int) Math.round(r - Math.sqrt(r * r - d * d));
+            }
+            int color = mix(from, to, length > 1 ? i / (float) (length - 1) : 0);
+            if (sideways) ctx.fill(x + i, y + inset, x + i + 1, y + bh - inset, color);
+            else ctx.fill(x + inset, y + i, x + bw - inset, y + i + 1, color);
+        }
     }
 
     public ItemSizeScreen() {
@@ -82,33 +118,59 @@ public class ItemSizeScreen extends Screen {
     }
 
     private void box(DrawContext ctx, int x, int y, int bw, int bh, int color) {
-        // abgerundete Ecken
-        ctx.fill(x + 2, y, x + bw - 2, y + bh, color);
-        ctx.fill(x, y + 2, x + 2, y + bh - 2, color);
-        ctx.fill(x + bw - 2, y + 2, x + bw, y + bh - 2, color);
-        ctx.fill(x + 1, y + 1, x + 2, y + bh - 1, color);
-        ctx.fill(x + bw - 2, y + 1, x + bw - 1, y + bh - 1, color);
+        round(ctx, x, y, bw, bh, 5, color, color, false);
     }
 
     private void button(DrawContext ctx, int x, int y, int bw, String label, boolean active, Runnable action) {
-        Area area = new Area(x, y, bw, 16, mx -> action.run(), false);
+        Area area = new Area(x, y, bw, 17, mx -> action.run(), false);
         areas.add(area);
-        box(ctx, x, y, bw, 16, active ? accent() : area.has(mouseX, mouseY) ? HOVER : CARD);
-        ctx.drawText(textRenderer, label, x + (bw - textRenderer.getWidth(label)) / 2, y + 4, active ? BG : TEXT, false);
+        // weiches Einblenden beim Drüberfahren
+        String key = x + ":" + y;
+        float hover = glow.getOrDefault(key, 0f);
+        hover += ((area.has(mouseX, mouseY) ? 1f : 0f) - hover) * 0.25f;
+        glow.put(key, hover);
+        round(ctx, x - 1, y - 1, bw + 2, 19, 7, mix(0x30FFFFFF, theme()[0], hover),
+                mix(0x14FFFFFF, theme()[1], hover), true);
+        if (active) {
+            round(ctx, x, y, bw, 17, 6, theme()[0], theme()[1], true);
+        } else {
+            round(ctx, x, y, bw, 17, 6, mix(0xFF2B303B, theme()[0], hover * 0.25f), 0xFF1D2129, false);
+        }
+        ctx.drawText(textRenderer, label, x + (bw - textRenderer.getWidth(label)) / 2, y + 5, active ? 0xFFFFFFFF : TEXT, active);
+    }
+
+    private void toggle(DrawContext ctx, int x, int y, int bw, String label, boolean on, Runnable action) {
+        areas.add(new Area(x, y, bw, 17, mx -> action.run(), false));
+        round(ctx, x, y, bw, 17, 6, 0xFF2B303B, 0xFF1D2129, false);
+        ctx.drawText(textRenderer, label, x + 7, y + 5, TEXT, false);
+        round(ctx, x + bw - 30, y + 3, 25, 11, 6, on ? theme()[0] : 0xFF454B57, on ? theme()[1] : 0xFF454B57, true);
+        round(ctx, x + bw - (on ? 15 : 29), y + 4, 9, 9, 5, 0xFFFFFFFF, 0xFFD9DEE7, false);
     }
 
     private void slider(DrawContext ctx, int x, int y, int bw, String label, float value, Consumer<Float> set) {
         String number = String.format(Locale.GERMANY, "%.2fx", value);
         ctx.drawText(textRenderer, label, x, y, MUTED, false);
         ctx.drawText(textRenderer, number, x + bw - textRenderer.getWidth(number), y, TEXT, false);
-        int knob = x + Math.round((value - Config.MIN) / (Config.MAX - Config.MIN) * (bw - 6));
-        box(ctx, x, y + 13, bw, 4, CARD);
-        ctx.fill(x, y + 13, knob + 3, y + 17, accent());
-        box(ctx, knob, y + 10, 6, 10, TEXT);
+        int knob = x + Math.round((value - Config.MIN) / (Config.MAX - Config.MIN) * (bw - 10));
+        round(ctx, x, y + 13, bw, 5, 3, 0xFF2B303B, 0xFF2B303B, false);
+        round(ctx, x, y + 13, knob - x + 6, 5, 3, theme()[0], theme()[1], true);
+        round(ctx, knob, y + 10, 11, 11, 6, theme()[0], theme()[1], false);
+        round(ctx, knob + 2, y + 12, 7, 7, 4, 0xFFFFFFFF, 0xFFE3E8F0, false);
         areas.add(new Area(x, y + 8, bw, 14, mx -> {
-            float t = Math.max(0, Math.min(1, (mx - x - 3) / (float) (bw - 6)));
+            float t = Math.max(0, Math.min(1, (mx - x - 5) / (float) (bw - 10)));
             set.accept(Math.round((Config.MIN + t * (Config.MAX - Config.MIN)) * 20) / 20f);
         }, true));
+    }
+
+    private void themes(DrawContext ctx, int x, int y, int bw) {
+        ctx.drawText(textRenderer, "GUI-Design", x, y, MUTED, false);
+        int step = bw / THEMES.length;
+        for (int i = 0; i < THEMES.length; i++) {
+            int index = i, sx = x + i * step;
+            if (THEMES[i] == theme()) round(ctx, sx - 1, y + 10, step, 14, 6, TEXT, TEXT, false);
+            round(ctx, sx + 1, y + 12, step - 4, 10, 4, THEMES[i][0], THEMES[i][1], false);
+            areas.add(new Area(sx, y + 10, step, 14, m -> Config.data.theme = index, false));
+        }
     }
 
     private void swatches(DrawContext ctx, int x, int y, int bw, String label, int current, Consumer<Integer> set) {
@@ -125,9 +187,15 @@ public class ItemSizeScreen extends Screen {
     @Override
     public void renderBackground(DrawContext ctx, int mx, int my, float delta) {
         super.renderBackground(ctx, mx, my, delta);
-        box(ctx, left, top, w, h, BG);
-        box(ctx, left + w - SIDE - 4, top + 4, SIDE, h - 8, PANEL);
-        box(ctx, left + 8, top + 8, cols * CELL, 18, CARD);
+        int a = theme()[0], b = theme()[1];
+        // Schatten, langsam pulsierender Rand, eingefärbter Hintergrund
+        round(ctx, left - 4, top - 1, w + 8, h + 8, 12, 0x50000000, 0x50000000, false);
+        float wave = 0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 900.0);
+        round(ctx, left - 1, top - 1, w + 2, h + 2, 10, mix(a, b, wave), mix(b, a, wave), true);
+        round(ctx, left, top, w, h, 9, mix(0xFF12141B, a, 0.20f), mix(0xFF0D0F15, b, 0.20f), false);
+        round(ctx, left + w - SIDE - 4, top + 4, SIDE, h - 8, 8, mix(0xF0181B23, a, 0.10f), mix(0xF0141720, b, 0.14f), false);
+        round(ctx, left + 7, top + 7, cols * CELL + 2, 20, 8, a, b, true);
+        round(ctx, left + 8, top + 8, cols * CELL, 18, 7, 0xFF171A22, 0xFF171A22, false);
     }
 
     @Override
@@ -152,7 +220,7 @@ public class ItemSizeScreen extends Screen {
             Area area = new Area(x, y, CELL - 2, CELL - 2, m -> { selected = item; general = false; }, false);
             areas.add(area);
             if (area.has(mx, my)) hover = item;
-            if (item == selected) box(ctx, x - 1, y - 1, CELL, CELL, accent());
+            if (item == selected) round(ctx, x - 1, y - 1, CELL, CELL, 6, theme()[0], theme()[1], false);
             box(ctx, x, y, CELL - 2, CELL - 2, area.has(mx, my) ? HOVER : CARD);
             ctx.drawItem(new ItemStack(item), x + 2, y + 2);
             if (Config.isCustom(item)) box(ctx, x + CELL - 7, y + 1, 4, 4, accent());
@@ -167,13 +235,13 @@ public class ItemSizeScreen extends Screen {
         button(ctx, x, top + 8, half, "Item", !general, () -> general = false);
         button(ctx, x + half + 3, top + 8, half, "Allgemein", general, () -> general = true);
         if (general) {
-            button(ctx, x, top + 30, bw, Config.data.enabled ? "Mod: AN" : "Mod: AUS", Config.data.enabled,
+            toggle(ctx, x, top + 30, bw, "Mod aktiv", Config.data.enabled,
                     () -> Config.data.enabled = !Config.data.enabled);
             slider(ctx, x, top + 52, bw, "Standardgröße", Config.data.global, v -> Config.data.global = v);
             button(ctx, x, top + 75, bw, "Hitbox: " + MARKER[Math.floorMod(Config.data.marker, 3)], false,
                     () -> Config.data.marker = (Config.data.marker + 1) % 3);
             swatches(ctx, x, top + 97, bw, "Hitbox-Farbe", Config.data.hitColor, i -> Config.data.hitColor = i);
-            swatches(ctx, x, top + 126, bw, "GUI-Farbe", Config.data.theme, i -> Config.data.theme = i);
+            themes(ctx, x, top + 126, bw);
             button(ctx, x, bottom - 39, bw, confirmReset ? "Sicher? Nochmal!" : "Alles zurücksetzen", false, () -> {
                 if (confirmReset) {
                     Config.data = new Config.Data();
@@ -201,7 +269,7 @@ public class ItemSizeScreen extends Screen {
                         () -> Config.data.items.put(id, value));
             }
             boolean on = Config.hitbox(current);
-            button(ctx, x, top + 114, bw, on ? "Hitbox: AN" : "Hitbox: AUS", on,
+            toggle(ctx, x, top + 114, bw, "Hitbox", on,
                     () -> Config.data.hitboxes.put(id, !on));
             swatches(ctx, x, top + 135, bw, "Hitbox-Farbe", Config.colorIndex(current), i -> Config.data.colors.put(id, i));
             button(ctx, x, bottom - 39, bw, "Item zurücksetzen", false, () -> {
