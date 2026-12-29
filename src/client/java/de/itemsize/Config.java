@@ -19,7 +19,6 @@ public class Config {
         public boolean enabled = true;
         public int theme = 0;
         public int slots = 0; // 0 Design, 1 Bunt, 2 Dunkel
-        public int slots = 0; // 0 Design, 1 Bunt, 2 Dunkel
         public int hitColor = 0; // Index in COLORS
         public int marker = 1; // 0 aus, 1 angepasste, 2 alle
         public Map<String, Float> items = new HashMap<>();
@@ -30,7 +29,6 @@ public class Config {
     public static final int[] COLORS = {0xFF4FD1A5, 0xFF4DA3FF, 0xFFA97BFF, 0xFFFF6FAE,
             0xFFFF5D5D, 0xFFFFA64D, 0xFFFFD84D, 0xFFFFFFFF};
 
-    private static final Map<Item, String> IDS = new HashMap<>();
     private static final Map<Item, String> IDS = new HashMap<>();
     public static Data data = new Data();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
