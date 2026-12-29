@@ -10,6 +10,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.registry.Registries;
 import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -39,7 +40,12 @@ public class ItemSizeScreen extends Screen {
     private long lastFrame = System.nanoTime();
     private float frameSeconds;
     private int tab, scroll, left, top, w, h, cols, rows, mouseX, mouseY;
-    private boolean confirmReset, general;
+    private static final int ITEM = 0, GENERAL = 1, PRESETS = 2;
+    private int panel = ITEM;
+    private boolean confirmReset, confirmDelete;
+    private TextFieldWidget search, nameField;
+    private String heading = "x16 Essentials";
+    private int titleWidth;
 
     private static final int[][] THEMES = {
             {0xFF43E6B0, 0xFF2F8CFF}, {0xFF4DD0FF, 0xFF5B5BF0}, {0xFFB36BFF, 0xFF5E5CFF}, {0xFFFF6FB5, 0xFF9B5CFF},
@@ -51,10 +57,6 @@ public class ItemSizeScreen extends Screen {
 
     private static int[] theme() {
         return THEMES[Math.floorMod(Config.data.theme, THEMES.length)];
-    }
-
-    private static int accent() {
-        return theme()[0];
     }
 
     private static int mix(int a, int b, float t) {
@@ -70,8 +72,26 @@ public class ItemSizeScreen extends Screen {
         shapes.draw(ctx, x, y, bw, bh, r, from, to, sideways, false, 1f);
     }
 
+    private int boldWidth(String text) {
+        return textRenderer.getWidth(Text.literal(text).formatted(Formatting.BOLD));
+    }
+
+    /** Text mit wanderndem Farbverlauf; white hellt die Farben für die Lesbarkeit auf. */
+    private void gradientText(DrawContext ctx, String text, int x, int y, float white, boolean bold) {
+        double time = System.currentTimeMillis() / 600.0;
+        for (int i = 0; i < text.length(); ) {
+            int length = Character.charCount(text.codePointAt(i));
+            Text letter = bold ? Text.literal(text.substring(i, i + length)).formatted(Formatting.BOLD)
+                    : Text.literal(text.substring(i, i + length));
+            float t = 0.5f + 0.5f * (float) Math.sin(time - i * 0.45);
+            ctx.drawText(textRenderer, letter, x, y, mix(mix(theme()[0], theme()[1], t), 0xFFFFFFFF, white), true);
+            x += textRenderer.getWidth(letter);
+            i += length;
+        }
+    }
+
     public ItemSizeScreen() {
-        super(Text.literal("Item Size"));
+        super(Text.literal("x16 Essentials"));
     }
 
     @Override
@@ -86,14 +106,74 @@ public class ItemSizeScreen extends Screen {
             ItemStack held = client.player.getMainHandStack();
             selected = held.isEmpty() ? all.get(0) : held.getItem();
         }
-        TextFieldWidget search = new TextFieldWidget(textRenderer, left + 16, top + 13, cols * CELL - 12, 12, Text.literal("Suche"));
+        // Auf sehr schmalen Fenstern nur die Kurzform, damit die Suche Platz behält
+        heading = "x16 Essentials";
+        if (boldWidth(heading) + 16 > cols * CELL - 80) heading = "x16";
+        titleWidth = boldWidth(heading) + 16;
+        search = new TextFieldWidget(textRenderer, left + 20 + titleWidth, top + 13, cols * CELL - 16 - titleWidth, 12, Text.literal("Suche"));
         search.setDrawsBackground(false);
         search.setPlaceholder(Text.literal("Item suchen..."));
         search.setText(query);
         search.setChangedListener(text -> { query = text; filter(); });
         addDrawableChild(search);
+        nameField = new TextFieldWidget(textRenderer, left + w - SIDE + 10, top + 144, SIDE - 28, 12, Text.literal("Preset-Name"));
+        nameField.setDrawsBackground(false);
+        nameField.setMaxLength(20);
+        nameField.setPlaceholder(Text.literal("Preset-Name..."));
+        nameField.setText(Config.preset().name);
+        nameField.setChangedListener(text -> Config.preset().name = text);
+        nameField.visible = panel == PRESETS;
+        addDrawableChild(nameField);
         setInitialFocus(search);
         filter();
+    }
+
+    private void open(int target) {
+        panel = target;
+        confirmReset = false;
+        confirmDelete = false;
+        nameField.visible = panel == PRESETS;
+        setFocused(search);
+    }
+
+    /** Nach jedem Wechsel: Namensfeld und Item-Liste auf das aktive Preset bringen. */
+    private void presetChanged() {
+        confirmReset = false;
+        confirmDelete = false;
+        nameField.setText(Config.preset().name);
+        filter();
+    }
+
+    private void presets(DrawContext ctx, int x, int bw, int bottom) {
+        for (int i = 0; i < Config.data.presets.size(); i++) {
+            int index = i;
+            String label = textRenderer.trimToWidth(Config.presetName(i), bw - 10);
+            button(ctx, x, top + 29 + i * 18, bw, label, i == Config.data.active, () -> {
+                Config.select(index);
+                presetChanged();
+            });
+        }
+        int half = (bw - 3) / 2;
+        boolean full = Config.data.presets.size() >= Config.MAX_PRESETS;
+        button(ctx, x, top + 159, half, full ? "Voll" : "Neu", false, () -> {
+            Config.addPreset(false);
+            presetChanged();
+        });
+        button(ctx, x + half + 3, top + 159, half, full ? "Voll" : "Kopieren", false, () -> {
+            Config.addPreset(true);
+            presetChanged();
+        });
+        String delete = Config.data.presets.size() <= 1 ? "Letztes Preset"
+                : confirmDelete ? "Sicher? Nochmal!" : "Preset löschen";
+        button(ctx, x, bottom - 39, bw, delete, false, () -> {
+            if (Config.data.presets.size() <= 1) return;
+            if (confirmDelete) {
+                Config.deletePreset();
+                presetChanged();
+            } else {
+                confirmDelete = true;
+            }
+        });
     }
 
     private void filter() {
@@ -122,8 +202,8 @@ public class ItemSizeScreen extends Screen {
         hover += ((over ? 1f : 0f) - hover) * Math.min(1f, frameSeconds * 14f);
         glow.put(key, hover);
         shapes.draw(ctx, x - 1, y - 1, bw + 2, 19, 10, theme()[0], theme()[1], true, false, 0.25f + 0.75f * hover);
-        int from = active ? theme()[0] : mix(0xFF1B1D27, theme()[0], 0.28f);
-        int to = active ? theme()[1] : mix(0xFF1B1D27, theme()[1], 0.28f);
+        int from = active ? theme()[0] : mix(0xFF1B1D27, theme()[0], 0.36f);
+        int to = active ? theme()[1] : mix(0xFF1B1D27, theme()[1], 0.42f);
         shapes.draw(ctx, x, y, bw, 17, 9, from, to, true, true, 1f);
         shapes.draw(ctx, x, y, bw, 17, 9, 0xFFFFFFFF, 0xFFFFFFFF, true, false, 0.14f * hover);
     }
@@ -146,7 +226,7 @@ public class ItemSizeScreen extends Screen {
 
     private void slider(DrawContext ctx, int x, int y, int bw, String label, float value, Consumer<Float> set) {
         String number = String.format(Locale.GERMANY, "%.2fx", value);
-        ctx.drawText(textRenderer, label, x, y, MUTED, false);
+        gradientText(ctx, label, x, y, 0.45f, false);
         ctx.drawText(textRenderer, number, x + bw - textRenderer.getWidth(number), y, TEXT, false);
         int knob = x + Math.round((value - Config.MIN) / (Config.MAX - Config.MIN) * (bw - 10));
         round(ctx, x, y + 13, bw, 5, 3, 0x60000000, 0x60000000, false);
@@ -162,7 +242,7 @@ public class ItemSizeScreen extends Screen {
     }
 
     private void themes(DrawContext ctx, int x, int y, int bw) {
-        ctx.drawText(textRenderer, "GUI-Design", x, y, MUTED, false);
+        gradientText(ctx, "GUI-Design", x, y, 0.45f, false);
         int step = bw / 8;
         for (int i = 0; i < THEMES.length; i++) {
             int index = i, sx = x + i % 8 * step, sy = y + 10 + i / 8 * 14;
@@ -173,7 +253,7 @@ public class ItemSizeScreen extends Screen {
     }
 
     private void swatches(DrawContext ctx, int x, int y, int bw, String label, int current, Consumer<Integer> set) {
-        ctx.drawText(textRenderer, label, x, y, MUTED, false);
+        gradientText(ctx, label, x, y, 0.45f, false);
         int step = bw / Config.COLORS.length;
         for (int i = 0; i < Config.COLORS.length; i++) {
             int index = i, sx = x + i * step;
@@ -196,9 +276,21 @@ public class ItemSizeScreen extends Screen {
         float wave = 0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 900.0);
         shapes.draw(ctx, left - 2, top - 2, w + 4, h + 4, 16, b, a, true, false, wave);
         round(ctx, left, top, w, h, 14, mix(0xFF14151F, a, 0.30f), mix(0xFF0E0F17, b, 0.34f), false);
+        round(ctx, left + 1, top + 1, w - 2, 100, 13, a & 0xFFFFFF | 0x48000000, a & 0xFFFFFF, false);
+        round(ctx, left + 1, top + h - 101, w - 2, 100, 13, b & 0xFFFFFF, b & 0xFFFFFF | 0x58000000, false);
+        round(ctx, left + w - SIDE - 5, top + 3, SIDE + 2, h - 6, 12, a & 0xFFFFFF | 0x90000000, b & 0xFFFFFF | 0x90000000, false);
         round(ctx, left + w - SIDE - 4, top + 4, SIDE, h - 8, 11, mix(0xD0171924, a, 0.16f), mix(0xD012141D, b, 0.22f), false);
-        round(ctx, left + 7, top + 7, cols * CELL + 2, 20, 10, a, b, true);
-        round(ctx, left + 8, top + 8, cols * CELL, 18, 9, mix(0xFF14151F, a, 0.12f), mix(0xFF14151F, b, 0.12f), true);
+        int searchX = left + 12 + titleWidth, searchW = cols * CELL - 4 - titleWidth;
+        round(ctx, left + 7, top + 7, titleWidth + 2, 20, 10, b, a, true);
+        round(ctx, left + 8, top + 8, titleWidth, 18, 9, mix(0xFF14151F, b, 0.30f), mix(0xFF14151F, a, 0.30f), true);
+        round(ctx, searchX - 1, top + 7, searchW + 2, 20, 10, a, b, true);
+        round(ctx, searchX, top + 8, searchW, 18, 9, mix(0xFF14151F, a, 0.12f), mix(0xFF14151F, b, 0.12f), true);
+        round(ctx, left + 12, top + 49, cols * CELL - 8, 1, 0, a, b, true);
+        round(ctx, left + w - SIDE + 8, top + 27, SIDE - 24, 1, 0, b, a, true);
+        if (panel == PRESETS) {
+            round(ctx, left + w - SIDE + 3, top + 139, SIDE - 14, 18, 9, a, b, true);
+            round(ctx, left + w - SIDE + 4, top + 140, SIDE - 16, 16, 8, mix(0xFF14151F, a, 0.12f), mix(0xFF14151F, b, 0.12f), true);
+        }
     }
 
     @Override
@@ -208,6 +300,7 @@ public class ItemSizeScreen extends Screen {
         if (dragging != null) dragging.action().accept(mx);
         areas.clear();
         super.render(ctx, mx, my, delta);
+        gradientText(ctx, heading, left + 16, top + 13, 0.15f, true);
 
         int tabWidth = cols * CELL / TABS.length;
         for (int i = 0; i < TABS.length; i++) {
@@ -220,7 +313,7 @@ public class ItemSizeScreen extends Screen {
         for (int i = scroll * cols; i < Math.min(shown.size(), (scroll + rows) * cols); i++) {
             Item item = shown.get(i);
             int x = left + 8 + (i % cols) * CELL, y = top + 52 + (i / cols - scroll) * CELL;
-            Area area = new Area(x, y, CELL - 2, CELL - 2, m -> { selected = item; general = false; }, false);
+            Area area = new Area(x, y, CELL - 2, CELL - 2, m -> { selected = item; open(ITEM); }, false);
             areas.add(area);
             if (area.has(mx, my)) hover = item;
             if (item == selected) round(ctx, x - 1, y - 1, CELL, CELL, 11, theme()[0], theme()[1], false);
@@ -231,30 +324,33 @@ public class ItemSizeScreen extends Screen {
                     mix(0xFF14151D, pair[1], strength), false, true, 1f);
             if (area.has(mx, my)) shapes.draw(ctx, x, y, CELL - 2, CELL - 2, 10, 0xFFFFFFFF, 0xFFFFFFFF, false, false, 0.2f);
             ctx.drawItem(stacks.computeIfAbsent(item, ItemStack::new), x + 2, y + 2);
-            if (Config.isCustom(item)) box(ctx, x + CELL - 7, y + 1, 4, 4, accent());
+            if (Config.isCustom(item)) round(ctx, x + CELL - 7, y + 1, 4, 4, 2, theme()[0], theme()[1], true);
         }
         if (shown.isEmpty()) ctx.drawText(textRenderer, "Nichts gefunden", left + 10, top + 58, MUTED, false);
         if (maxScroll() > 0) {
             int track = rows * CELL - 2, thumb = Math.max(10, track * rows / (rows + maxScroll()));
-            box(ctx, left + 10 + cols * CELL, top + 52 + (track - thumb) * scroll / maxScroll(), 3, thumb, MUTED);
+            round(ctx, left + 10 + cols * CELL, top + 52 + (track - thumb) * scroll / maxScroll(), 3, thumb, 2, theme()[0], theme()[1], false);
         }
 
         int x = left + w - SIDE + 4, bw = SIDE - 16, half = (bw - 3) / 2, bottom = top + h - 8;
-        button(ctx, x, top + 8, half, "Item", !general, () -> general = false);
-        button(ctx, x + half + 3, top + 8, half, "Allgemein", general, () -> general = true);
-        if (general) {
+        button(ctx, x, top + 8, 31, "Item", panel == ITEM, () -> open(ITEM));
+        button(ctx, x + 34, top + 8, 55, "Allgemein", panel == GENERAL, () -> open(GENERAL));
+        button(ctx, x + 92, top + 8, bw - 92, "Presets", panel == PRESETS, () -> open(PRESETS));
+        if (panel == PRESETS) {
+            presets(ctx, x, bw, bottom);
+        } else if (panel == GENERAL) {
             toggle(ctx, x, top + 30, bw, "Mod aktiv", Config.data.enabled,
                     () -> Config.data.enabled = !Config.data.enabled);
-            slider(ctx, x, top + 52, bw, "Standardgröße", Config.data.global, v -> Config.data.global = v);
-            button(ctx, x, top + 74, bw, "Hitbox: " + MARKER[Math.floorMod(Config.data.marker, 3)], false,
-                    () -> Config.data.marker = (Config.data.marker + 1) % 3);
-            swatches(ctx, x, top + 94, bw, "Hitbox-Farbe", Config.data.hitColor, i -> Config.data.hitColor = i);
+            slider(ctx, x, top + 52, bw, "Standardgröße", Config.preset().global, v -> Config.preset().global = v);
+            button(ctx, x, top + 74, bw, "Hitbox: " + MARKER[Math.floorMod(Config.preset().marker, 3)], false,
+                    () -> Config.preset().marker = (Config.preset().marker + 1) % 3);
+            swatches(ctx, x, top + 94, bw, "Hitbox-Farbe", Config.preset().hitColor, i -> Config.preset().hitColor = i);
             themes(ctx, x, top + 118, bw);
             button(ctx, x, top + 157, bw, "Slots: " + SLOTS[Math.floorMod(Config.data.slots, 3)], false,
                     () -> Config.data.slots = (Config.data.slots + 1) % 3);
-            button(ctx, x, bottom - 39, bw, confirmReset ? "Sicher? Nochmal!" : "Alles zurücksetzen", false, () -> {
+            button(ctx, x, bottom - 39, bw, confirmReset ? "Sicher? Nochmal!" : "Preset zurücksetzen", false, () -> {
                 if (confirmReset) {
-                    Config.data = new Config.Data();
+                    Config.resetPreset();
                     filter();
                 }
                 confirmReset = !confirmReset;
@@ -269,23 +365,23 @@ public class ItemSizeScreen extends Screen {
             ctx.drawItem(stack, 0, 0);
             ctx.getMatrices().popMatrix();
             String name = textRenderer.trimToWidth(stack.getName().getString(), bw);
-            ctx.drawCenteredTextWithShadow(textRenderer, name, x + bw / 2, top + 57, TEXT);
-            slider(ctx, x, top + 71, bw, "Größe", Config.scale(current), v -> Config.data.items.put(id, v));
+            gradientText(ctx, name, x + (bw - textRenderer.getWidth(name)) / 2, top + 57, 0.4f, false);
+            slider(ctx, x, top + 71, bw, "Größe", Config.scale(current), v -> Config.preset().items.put(id, v));
             float[] presets = {0.5f, 1f, 2f, 3f};
             String[] labels = {"0,5x", "1x", "2x", "3x"};
             for (int i = 0; i < 4; i++) {
                 float value = presets[i];
                 button(ctx, x + i * (bw + 3) / 4, top + 94, (bw + 3) / 4 - 3, labels[i], false,
-                        () -> Config.data.items.put(id, value));
+                        () -> Config.preset().items.put(id, value));
             }
             boolean on = Config.hitbox(current);
             toggle(ctx, x, top + 114, bw, "Hitbox", on,
-                    () -> Config.data.hitboxes.put(id, !on));
-            swatches(ctx, x, top + 135, bw, "Hitbox-Farbe", Config.colorIndex(current), i -> Config.data.colors.put(id, i));
+                    () -> Config.preset().hitboxes.put(id, !on));
+            swatches(ctx, x, top + 135, bw, "Hitbox-Farbe", Config.colorIndex(current), i -> Config.preset().colors.put(id, i));
             button(ctx, x, bottom - 39, bw, "Item zurücksetzen", false, () -> {
-                Config.data.items.remove(id);
-                Config.data.hitboxes.remove(id);
-                Config.data.colors.remove(id);
+                Config.preset().items.remove(id);
+                Config.preset().hitboxes.remove(id);
+                Config.preset().colors.remove(id);
             });
         }
         button(ctx, x, bottom - 20, bw, "Fertig", true, this::close);
