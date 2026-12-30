@@ -43,7 +43,8 @@ public class Config {
     }
 
     public static final int[] COLORS = {0xFF4FD1A5, 0xFF4DA3FF, 0xFFA97BFF, 0xFFFF6FAE,
-            0xFFFF5D5D, 0xFFFFA64D, 0xFFFFD84D, 0xFFFFFFFF};
+            0xFFFF5D5D, 0xFFFFA64D, 0xFFFFD84D, 0xFFFFFFFF,
+            0xFF00E5FF, 0xFF2962FF, 0xFF7C4DFF, 0xFFE040FB, 0xFFB71C1C, 0xFF76FF03, 0xFF8D6E63, 0xFF111111};
 
     private static final Map<Item, String> IDS = new HashMap<>();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
