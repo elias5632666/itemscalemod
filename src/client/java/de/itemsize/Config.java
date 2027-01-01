@@ -28,6 +28,7 @@ public class Config {
         public float global = 1.0f;
         public int hitColor = 0; // Index in COLORS
         public int marker = 1; // 0 aus, 1 angepasste, 2 alle
+        public int sky = 0; // Index in Skies.ALL
         public Map<String, Float> items = new HashMap<>();
         public Map<String, Boolean> hitboxes = new HashMap<>();
         public Map<String, Integer> colors = new HashMap<>();

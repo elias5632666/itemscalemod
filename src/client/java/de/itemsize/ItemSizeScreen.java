@@ -21,7 +21,7 @@ import java.util.function.Consumer;
 public class ItemSizeScreen extends Screen {
     private static final int CELL = 22, SIDE = 150;
     private static final int TEXT = 0xFFF1F3F5, MUTED = 0xFF8B929E;
-    private static final String[] TABS = {"Alle", "Angepasst"};
+    private static final String[] TABS = {"Alle", "Angepasst", "Himmel"};
     private static final String[] MARKER = {"Aus", "Angepasste", "Alle"};
 
     private record Area(int x, int y, int w, int h, Consumer<Integer> action, boolean drag) {
@@ -186,6 +186,8 @@ public class ItemSizeScreen extends Screen {
 
     private void filter() {
         String q = query.toLowerCase(Locale.ROOT).trim();
+        skies = java.util.stream.IntStream.range(0, Skies.ALL.length)
+                .filter(i -> Skies.ALL[i].name().toLowerCase(Locale.ROOT).contains(q)).boxed().toList();
         shown = all.stream()
                 .filter(i -> tab == 0 || Config.isCustom(i))
                 .filter(i -> Config.id(i).contains(q)
@@ -194,7 +196,40 @@ public class ItemSizeScreen extends Screen {
         scroll = 0;
     }
 
+    private static final int SKY = 2;
+    private java.util.List<Integer> skies = java.util.List.of();
+
+    private int skyCols() {
+        return cols * CELL >= 190 ? 3 : 2;
+    }
+
+    private int skyRows() {
+        return rows * CELL / 26;
+    }
+
+    /** Kacheln mit Vorschau: oben Himmelsfarbe, unten Horizont. */
+    private void skyGrid(DrawContext ctx, int mx, int my) {
+        int per = skyCols(), tile = cols * CELL / per;
+        for (int i = scroll * per; i < Math.min(skies.size(), (scroll + skyRows()) * per); i++) {
+            int index = skies.get(i);
+            Skies.Sky sky = Skies.ALL[index];
+            int x = left + 8 + i % per * tile, y = top + 53 + (i / per - scroll) * 26;
+            Area area = new Area(x, y, tile - 3, 23, m -> Config.preset().sky = index, false);
+            areas.add(area);
+            if (index == Config.preset().sky) round(ctx, x - 1, y - 1, tile - 1, 25, 3, TEXT, TEXT, false);
+            round(ctx, x, y, tile - 3, 23, 3, sky.top(), sky.horizon(), false);
+            if (sky.stars() > 0.4f) {
+                for (int dot = 0; dot < 5; dot++) ctx.fill(x + 7 + dot * 17 % (tile - 14), y + 3 + dot * 3 % 7,
+                        x + 8 + dot * 17 % (tile - 14), y + 4 + dot * 3 % 7, 0xC0FFFFFF);
+            }
+            if (area.has(mx, my)) shapes.draw(ctx, x, y, tile - 3, 23, 3, 0xFFFFFFFF, 0xFFFFFFFF, false, false, 0.2f);
+            String label = textRenderer.trimToWidth(sky.name(), tile - 7);
+            ctx.drawText(textRenderer, label, x + (tile - 3 - textRenderer.getWidth(label)) / 2, y + 12, 0xFFFFFFFF, true);
+        }
+    }
+
     private int maxScroll() {
+        if (tab == SKY) return Math.max(0, (skies.size() + skyCols() - 1) / skyCols() - skyRows());
         return Math.max(0, (shown.size() + cols - 1) / cols - rows);
     }
 
@@ -314,7 +349,7 @@ public class ItemSizeScreen extends Screen {
         }
 
         Item hover = null;
-        for (int i = scroll * cols; i < Math.min(shown.size(), (scroll + rows) * cols); i++) {
+        for (int i = scroll * cols; tab != SKY && i < Math.min(shown.size(), (scroll + rows) * cols); i++) {
             Item item = shown.get(i);
             int x = left + 8 + (i % cols) * CELL, y = top + 52 + (i / cols - scroll) * CELL;
             Area area = new Area(x, y, CELL - 2, CELL - 2, m -> { selected = item; open(ITEM); }, false);
@@ -330,9 +365,11 @@ public class ItemSizeScreen extends Screen {
             ctx.drawItem(stacks.computeIfAbsent(item, ItemStack::new), x + 2, y + 2);
             if (Config.isCustom(item)) round(ctx, x + CELL - 7, y + 1, 4, 4, 2, theme()[0], theme()[1], true);
         }
-        if (shown.isEmpty()) ctx.drawText(textRenderer, "Nichts gefunden", left + 10, top + 58, MUTED, false);
+        if (tab == SKY) skyGrid(ctx, mx, my);
+        if (tab == SKY ? skies.isEmpty() : shown.isEmpty()) ctx.drawText(textRenderer, "Nichts gefunden", left + 10, top + 58, MUTED, false);
         if (maxScroll() > 0) {
-            int track = rows * CELL - 2, thumb = Math.max(10, track * rows / (rows + maxScroll()));
+            int visible = tab == SKY ? skyRows() : rows;
+            int track = rows * CELL - 2, thumb = Math.max(10, track * visible / (visible + maxScroll()));
             round(ctx, left + 10 + cols * CELL, top + 52 + (track - thumb) * scroll / maxScroll(), 3, thumb, 2, theme()[0], theme()[1], false);
         }
 
